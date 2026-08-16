@@ -169,9 +169,6 @@ class MessagingService:
         if last_message is not None:
             participant.last_read_message_id = last_message.message_id
             participant.last_read_at = now
-        elif (latest := self._messages.latest_for_conversation(conversation.conversation_id)) is not None:
-            participant.last_read_message_id = latest.message_id
-            participant.last_read_at = now
         self._session.commit()
 
         event = {
@@ -188,8 +185,7 @@ class MessagingService:
         total = 0
         for conversation in self._conversations.list_for_user(command.acting_user_id):
             participant = self._participants.find(conversation.conversation_id, command.acting_user_id)
-            last_read = participant.last_read_message_id if participant else None
-            total += self._messages.count_unread(conversation.conversation_id, command.acting_user_id, last_read)
+            total += self._messages.count_unread(conversation.conversation_id, command.acting_user_id)
         return UnreadCount(unread_count=total)
 
     def mark_user_delivered(self, user: AuthUser) -> None:
@@ -267,8 +263,6 @@ class MessagingService:
         acting_user_id: str,
         access: RelationAccess,
     ) -> ChatConversation:
-        participant = self._participants.find(conversation.conversation_id, acting_user_id)
-        last_read = participant.last_read_message_id if participant else None
         latest = self._messages.latest_for_conversation(conversation.conversation_id)
         return ChatConversation(
             conversation_id=conversation.conversation_id,
@@ -276,7 +270,7 @@ class MessagingService:
             trainer_user_id=conversation.trainer_user_id,
             client_user_id=conversation.client_user_id,
             last_message=self._to_message(latest) if latest else None,
-            unread_count=self._messages.count_unread(conversation.conversation_id, acting_user_id, last_read),
+            unread_count=self._messages.count_unread(conversation.conversation_id, acting_user_id),
             can_send=access.allowed,
             last_message_at=conversation.last_message_at,
             created_at=conversation.created_at,

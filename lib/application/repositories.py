@@ -121,30 +121,25 @@ class MessageRepository:
         statement = statement.order_by(ChatMessageModel.created_at.desc(), ChatMessageModel.message_id.desc()).limit(limit)
         return list(self._session.scalars(statement).all())
 
-    def count_unread(self, conversation_id: str, user_id: str, last_read_message_id: str | None) -> int:
+    def count_unread(self, conversation_id: str, user_id: str) -> int:
+        read_ids = select(ChatMessageReadModel.message_id).where(ChatMessageReadModel.user_id == user_id)
         statement = select(func.count(ChatMessageModel.message_id)).where(
             ChatMessageModel.conversation_id == conversation_id,
             ChatMessageModel.sender_user_id != user_id,
+            ChatMessageModel.message_id.notin_(read_ids),
         )
-        if last_read_message_id:
-            last_read = self.find_by_id(last_read_message_id)
-            if last_read is not None:
-                statement = statement.where(
-                    or_(
-                        ChatMessageModel.created_at > last_read.created_at,
-                        and_(
-                            ChatMessageModel.created_at == last_read.created_at,
-                            ChatMessageModel.message_id > last_read.message_id,
-                        ),
-                    )
-                )
         return int(self._session.scalar(statement) or 0)
 
     def list_unread_from_others(self, conversation_id: str, user_id: str) -> list[ChatMessageModel]:
-        statement = select(ChatMessageModel).where(
-            ChatMessageModel.conversation_id == conversation_id,
-            ChatMessageModel.sender_user_id != user_id,
-            ChatMessageModel.status != "read",
+        read_ids = select(ChatMessageReadModel.message_id).where(ChatMessageReadModel.user_id == user_id)
+        statement = (
+            select(ChatMessageModel)
+            .where(
+                ChatMessageModel.conversation_id == conversation_id,
+                ChatMessageModel.sender_user_id != user_id,
+                ChatMessageModel.message_id.notin_(read_ids),
+            )
+            .order_by(ChatMessageModel.created_at.asc(), ChatMessageModel.message_id.asc())
         )
         return list(self._session.scalars(statement).all())
 

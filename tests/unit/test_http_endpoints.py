@@ -138,6 +138,33 @@ def test_send_list_read_unread_and_idempotent_send() -> None:
         db.dispose()
 
 
+def test_client_unread_stays_after_list_and_trainer_read() -> None:
+    allow_pair("trainer_unread", "client_unread", "rel_unread")
+    created = client.post(
+        "/api/v1/messages/conversations",
+        headers=auth_as("trainer_unread"),
+        json={"peer_user_id": "client_unread"},
+    )
+    conversation_id = created.json()["conversation_id"]
+    for index in range(2):
+        sent = client.post(
+            f"/api/v1/messages/conversations/{conversation_id}/messages",
+            headers=auth_as("trainer_unread"),
+            json={"body": f"ping-{index}", "client_message_id": f"unread-{index}"},
+        )
+        assert sent.status_code == 201
+
+    trainer_inbox = client.get("/api/v1/messages/conversations", headers=auth_as("trainer_unread"))
+    assert trainer_inbox.status_code == 200
+    client.post(f"/api/v1/messages/conversations/{conversation_id}/read", headers=auth_as("trainer_unread"))
+
+    client_inbox = client.get("/api/v1/messages/conversations", headers=auth_as("client_unread"))
+    assert client_inbox.status_code == 200
+    assert client_inbox.json()[0]["unread_count"] == 2
+    unread = client.get("/api/v1/messages/unread-count", headers=auth_as("client_unread"))
+    assert unread.json()["unread_count"] == 2
+
+
 def test_cannot_read_foreign_conversation() -> None:
     allow_pair("trainer_3", "client_3", "rel_3")
     created = client.post(
